@@ -1,0 +1,454 @@
+// TalkMe Database Schema
+// Prisma ORM with PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// RBAC ROLES
+// ==========================================
+
+enum Role {
+  ROLE_GUEST
+  ROLE_USER
+  ROLE_ADMIN
+  ROLE_SUPER_ADMIN
+}
+
+// User model - both registered and guest users
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  email     String?  @unique
+  password  String?  // Null for guest users
+  avatar    String?
+  isGuest   Boolean  @default(false)
+  role      Role     @default(ROLE_USER)
+  isBanned  Boolean  @default(false)
+  banReason String?
+  bannedAt  DateTime?
+  bannedBy  String?  // userId of admin who banned
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  lastSeen  DateTime @default(now())
+  
+  // Relations
+  preferences    UserPreferences?
+  profile        UserProfile?
+  refreshTokens  RefreshToken[]
+  sentMessages   Message[]        @relation("SentMessages")
+  chatRooms      ChatRoomMember[]
+  reports        Report[]         @relation("Reporter")
+  reportedBy     Report[]         @relation("ReportedUser")
+  blockedUsers   BlockedUser[]    @relation("Blocker")
+  blockedBy      BlockedUser[]    @relation("Blocked")
+  
+  // Friend relations
+  friendRequestsSent     FriendRequest[] @relation("FriendRequestSender")
+  friendRequestsReceived FriendRequest[] @relation("FriendRequestReceiver")
+  friendshipsAsUser1     Friendship[]    @relation("FriendshipUser1")
+  friendshipsAsUser2     Friendship[]    @relation("FriendshipUser2")
+  
+  // Search history
+  searchHistory  UserSearchHistory[]
+
+  // Talk To Strangers room relations
+  roomParticipations RoomParticipant[]
+  roomMessages       RoomMessage[]
+  
+  // Private messaging relations
+  conversationsAsUser1 Conversation[]  @relation("ConversationUser1")
+  conversationsAsUser2 Conversation[]  @relation("ConversationUser2")
+  directMessages       DirectMessage[] @relation("DirectMessageSender")
+
+  // Audit relations
+  loginHistory        LoginHistory[]
+  auditActionsBy      AuditLog[]      @relation("AuditActorUser")
+  auditActionsOn      AuditLog[]      @relation("AuditTargetUser")
+  
+  @@index([email])
+  @@index([username])
+  @@index([isGuest])
+  @@index([lastSeen])
+  @@index([role])
+}
+
+// Extended user profile
+model UserProfile {
+  id       String @id @default(cuid())
+  userId   String @unique
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  bio        String?
+  age        Int?
+  gender     String?  // male, female, other, prefer_not_to_say
+  region     String?
+  country    String?
+  interests  String[] // array of interest tags
+  languages  String[]
+  nickname   String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([region])
+  @@index([country])
+}
+
+// Friend request
+model FriendRequest {
+  id         String   @id @default(cuid())
+  senderId   String
+  sender     User     @relation("FriendRequestSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   User     @relation("FriendRequestReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  status    String @default("pending") // pending, accepted, rejected
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([senderId, receiverId])
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([status])
+}
+
+// Friendship (bidirectional)
+model Friendship {
+  id      String @id @default(cuid())
+  user1Id String
+  user1   User   @relation("FriendshipUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2Id String
+  user2   User   @relation("FriendshipUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+  
+  createdAt DateTime @default(now())
+  
+  @@unique([user1Id, user2Id])
+  @@index([user1Id])
+  @@index([user2Id])
+}
+
+// User search history
+model UserSearchHistory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  query     String
+  createdAt DateTime @default(now())
+  
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+}
+
+// User preferences
+model UserPreferences {
+  id                   String  @id @default(cuid())
+  userId               String  @unique
+  user                 User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  theme                String  @default("system") // light, dark, system
+  soundEnabled         Boolean @default(true)
+  notificationsEnabled Boolean @default(true)
+  showOnlineStatus     Boolean @default(true)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Refresh tokens for JWT auth
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  @@index([userId])
+  @@index([token])
+  @@index([expiresAt])
+}
+
+// Guest sessions
+model GuestSession {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  ipHash    String?  // Hashed IP for abuse prevention
+  
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  
+  @@index([sessionId])
+  @@index([expiresAt])
+}
+
+// ==========================================
+// AUDIT & TRACKING
+// ==========================================
+
+// Login history — SUPER_ADMIN access only
+model LoginHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  ipHash    String?   // Hashed IP for privacy
+  userAgent String?
+  success   Boolean  @default(true)
+  failReason String? // e.g. "bad_password", "banned", "not_found"
+  
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([success])
+}
+
+// Admin audit log — SUPER_ADMIN access only
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation("AuditActorUser", fields: [actorId], references: [id], onDelete: Cascade)
+  targetId   String?
+  target     User?    @relation("AuditTargetUser", fields: [targetId], references: [id], onDelete: SetNull)
+
+  action     String   // e.g. "ban_user", "change_role", "resolve_report", "delete_message"
+  entityType String?  // e.g. "user", "report", "message", "room"
+  entityId   String?
+  metadata   Json?    // arbitrary extra data
+  
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([targetId, createdAt(sort: Desc)])
+  @@index([action])
+  @@index([createdAt(sort: Desc)])
+}
+
+// ==========================================
+// CHAT SYSTEM (Talk-to-Strangers matchmaking)
+// ==========================================
+
+// Chat rooms
+model ChatRoom {
+  id        String   @id @default(cuid())
+  isActive  Boolean  @default(true)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  endedAt   DateTime?
+  
+  // Relations
+  members  ChatRoomMember[]
+  messages Message[]
+  
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+// Chat room members
+model ChatRoomMember {
+  id       String   @id @default(cuid())
+  roomId   String
+  room     ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  joinedAt DateTime @default(now())
+  leftAt   DateTime?
+  
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+}
+
+// Messages
+model Message {
+  id        String   @id @default(cuid())
+  content   String
+  type      String   @default("text") // text, system
+  
+  roomId    String
+  room      ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  
+  createdAt DateTime @default(now())
+  
+  @@index([roomId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+// User reports
+model Report {
+  id          String   @id @default(cuid())
+  reason      String
+  description String?
+  status      String   @default("pending") // pending, reviewed, resolved, dismissed
+  
+  reporterId     String
+  reporter       User   @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUserId String
+  reportedUser   User   @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  
+  roomId      String?  // Optional: the room where the incident occurred
+  
+  createdAt   DateTime @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?  // userId of admin who reviewed
+  
+  @@index([reporterId])
+  @@index([reportedUserId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Blocked users
+model BlockedUser {
+  id            String   @id @default(cuid())
+  blockerId     String
+  blocker       User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedUserId String
+  blockedUser   User     @relation("Blocked", fields: [blockedUserId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+  
+  @@unique([blockerId, blockedUserId])
+  @@index([blockerId])
+  @@index([blockedUserId])
+}
+
+// ==========================================
+// TALK TO STRANGERS — PUBLIC ROOM SYSTEM
+// ==========================================
+
+// Public social room (one global room + optional named rooms)
+model Room {
+  id          String   @id @default(cuid())
+  name        String   @unique   // e.g. "global", "18+", etc.
+  description String?
+  isActive    Boolean  @default(true)
+  maxUsers    Int      @default(500)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants RoomParticipant[]
+  messages     RoomMessage[]
+
+  @@index([name])
+  @@index([isActive])
+}
+
+// Tracks who is currently in a room (presence)
+model RoomParticipant {
+  id     String @id @default(cuid())
+  roomId String
+  room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+  socketId  String?
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+  @@index([leftAt])
+}
+
+// Public room messages (logged-in + guest)
+model RoomMessage {
+  id      String @id @default(cuid())
+  roomId  String
+  room    Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  // May be null for fully anonymous guests
+  userId   String?
+  user     User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // Fallback display info for guests
+  guestName   String?
+  guestAvatar String?
+
+  content String
+  type    String @default("text") // text, system, join, leave
+
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt(sort: Desc)])
+  @@index([userId])
+}
+
+// ==========================================
+// PRIVATE MESSAGING SYSTEM
+// ==========================================
+
+// Private conversation between two users
+model Conversation {
+  id        String   @id @default(cuid())
+  
+  user1Id   String
+  user1     User     @relation("ConversationUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2Id   String
+  user2     User     @relation("ConversationUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+  
+  // Conversation state
+  lastMessageAt DateTime?
+  lastMessagePreview String?
+  
+  // Per-user state
+  user1Unread    Int      @default(0)
+  user2Unread    Int      @default(0)
+  user1DeletedAt DateTime?
+  user2DeletedAt DateTime?
+  user1Archived  Boolean  @default(false)
+  user2Archived  Boolean  @default(false)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  messages DirectMessage[]
+  
+  @@unique([user1Id, user2Id])
+  @@index([user1Id, lastMessageAt(sort: Desc)])
+  @@index([user2Id, lastMessageAt(sort: Desc)])
+  @@index([lastMessageAt(sort: Desc)])
+}
+
+// Direct messages within a conversation
+model DirectMessage {
+  id             String   @id @default(cuid())
+  content        String
+  type           String   @default("text") // text, image, system
+  
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User     @relation("DirectMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  
+  // Message state
+  readAt    DateTime?
+  deletedAt DateTime?
+  editedAt  DateTime?
+  
+  createdAt DateTime @default(now())
+  
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([senderId])
+  @@index([createdAt(sort: Desc)])
+}
