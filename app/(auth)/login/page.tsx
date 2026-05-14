@@ -8,7 +8,9 @@ import { MessageCircle, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { apiFetch } from '@/lib/api'
 import { useAuthStore } from '@/store/auth-store'
+import type { User } from '@/types'
 import { toast } from 'sonner'
 
 export default function LoginPage() {
@@ -26,32 +28,39 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
-      // Demo login - in production, this would call your auth API
-      const demoUser = {
-        id: `user_${Date.now()}`,
-        username: formData.email.split('@')[0],
-        email: formData.email,
-        isGuest: false,
-        createdAt: new Date(),
-      }
-      
-      login(demoUser, 'demo_token')
+      const data = await apiFetch<{ user: User; accessToken: string }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(formData),
+      })
+
+      login(
+        {
+          ...data.user,
+          createdAt: new Date(data.user.createdAt),
+          lastSeen: data.user.lastSeen ? new Date(data.user.lastSeen) : undefined,
+        },
+        data.accessToken
+      )
       toast.success('Welcome back!')
       router.push('/chat')
-    } catch {
-      toast.error('Invalid credentials. Please try again.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Invalid credentials. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleGuestLogin = () => {
-    loginAsGuest()
-    toast.success('Logged in as guest!')
-    router.push('/chat')
+  const handleGuestLogin = async () => {
+    setIsLoading(true)
+    try {
+      await loginAsGuest()
+      toast.success('Logged in as guest!')
+      router.push('/chat')
+    } catch {
+      toast.error('Guest login failed')
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -160,7 +169,7 @@ export default function LoginPage() {
           </div>
 
           {/* Social Login */}
-          <div className="grid grid-cols-2 gap-4 mb-6">
+          {/* <div className="grid grid-cols-2 gap-4 mb-6">
             <Button variant="outline" className="h-12" disabled>
               <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                 <path
@@ -188,7 +197,7 @@ export default function LoginPage() {
               </svg>
               GitHub
             </Button>
-          </div>
+          </div> */}
 
           {/* Guest Login */}
           <Button

@@ -146,7 +146,7 @@ export function Navbar() {
                 <div className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <p className="font-medium">{user?.username}</p>
-                    {!user?.isGuest && user?.role && user.role !== 'user' && (
+                    {!user?.isGuest && user?.role && user.role !== 'ROLE_USER' && (
                       <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 text-primary">
                         {user.role}
                       </span>

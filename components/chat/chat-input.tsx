@@ -23,7 +23,7 @@ export function ChatInput({
   const [message, setMessage] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const typingTimeoutRef = useRef<NodeJS.Timeout>()
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   const handleSend = useCallback(() => {
     const trimmedMessage = message.trim()

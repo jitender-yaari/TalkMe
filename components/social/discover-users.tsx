@@ -56,7 +56,16 @@ export function DiscoverUsers() {
 
   const { startConversation } = useMessaging()
 
-  const [filters, setFilters] = useState({ gender: '', region: '', onlineOnly: false })
+  const [filters, setFilters] = useState({
+    gender: '',
+    ageMin: '',
+    ageMax: '',
+    region: '',
+    interest: '',
+    language: '',
+    onlineOnly: false,
+    recentlyActive: false,
+  })
   const [showFilters, setShowFilters] = useState(false)
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
   const observerRef = useRef<IntersectionObserver | null>(null)
@@ -95,7 +104,7 @@ export function DiscoverUsers() {
           if (isSearching && hasMoreSearch && !searchLoading) {
             searchUsers(searchQuery, true)
           } else if (!isSearching && hasMoreDiscover && !discoverLoading) {
-            fetchDiscover({ loadMore: true, ...filters, onlineOnly: filters.onlineOnly })
+            fetchDiscover({ loadMore: true, ...filters })
           }
         }
       },
@@ -110,7 +119,7 @@ export function DiscoverUsers() {
 
   // Apply filters
   const applyFilters = useCallback(() => {
-    fetchDiscover({ gender: filters.gender, region: filters.region, onlineOnly: filters.onlineOnly })
+    fetchDiscover(filters)
   }, [filters, fetchDiscover])
 
   // Message a user
@@ -242,13 +251,66 @@ export function DiscoverUsers() {
                       <SelectItem value="all">Any gender</SelectItem>
                       <SelectItem value="male">Male</SelectItem>
                       <SelectItem value="female">Female</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Online only</label>
+                  <label className="text-xs font-medium text-muted-foreground">Age</label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      min={13}
+                      max={120}
+                      placeholder="Min"
+                      value={filters.ageMin}
+                      onChange={(e) => setFilters((f) => ({ ...f, ageMin: e.target.value }))}
+                      className="h-9 w-20 bg-background"
+                    />
+                    <Input
+                      type="number"
+                      min={13}
+                      max={120}
+                      placeholder="Max"
+                      value={filters.ageMax}
+                      onChange={(e) => setFilters((f) => ({ ...f, ageMax: e.target.value }))}
+                      className="h-9 w-20 bg-background"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Region</label>
+                  <Input
+                    value={filters.region}
+                    onChange={(e) => setFilters((f) => ({ ...f, region: e.target.value }))}
+                    placeholder="Region"
+                    className="h-9 w-36 bg-background"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Interest</label>
+                  <Input
+                    value={filters.interest}
+                    onChange={(e) => setFilters((f) => ({ ...f, interest: e.target.value }))}
+                    placeholder="Interest"
+                    className="h-9 w-36 bg-background"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Language</label>
+                  <Input
+                    value={filters.language}
+                    onChange={(e) => setFilters((f) => ({ ...f, language: e.target.value }))}
+                    placeholder="Language"
+                    className="h-9 w-36 bg-background"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Status</label>
                   <Button
                     variant={filters.onlineOnly ? 'default' : 'outline'}
                     size="sm"
@@ -260,6 +322,18 @@ export function DiscoverUsers() {
                   </Button>
                 </div>
 
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">Activity</label>
+                  <Button
+                    variant={filters.recentlyActive ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setFilters((f) => ({ ...f, recentlyActive: !f.recentlyActive }))}
+                    className="h-9"
+                  >
+                    Recent
+                  </Button>
+                </div>
+
                 <Button size="sm" onClick={applyFilters} className="h-9">
                   Apply Filters
                 </Button>
@@ -267,7 +341,16 @@ export function DiscoverUsers() {
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    setFilters({ gender: '', region: '', onlineOnly: false })
+                    setFilters({
+                      gender: '',
+                      ageMin: '',
+                      ageMax: '',
+                      region: '',
+                      interest: '',
+                      language: '',
+                      onlineOnly: false,
+                      recentlyActive: false,
+                    })
                     fetchDiscover()
                   }}
                   className="h-9"

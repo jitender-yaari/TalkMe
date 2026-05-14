@@ -1,7 +1,10 @@
 import { io, Socket } from 'socket.io-client'
 import type { Message } from '@/types'
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3001'
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  process.env.NEXT_PUBLIC_WS_URL ||
+  'http://localhost:3001'
 
 class SocketService {
   private socket: Socket | null = null
@@ -42,16 +45,17 @@ class SocketService {
     return this.socket?.connected ?? false
   }
 
-  on(event: string, callback: (...args: unknown[]) => void) {
+  on<T>(event: string, callback: (data: T) => void) {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, new Set())
     }
-    this.listeners.get(event)?.add(callback)
-    this.socket?.on(event, callback)
+    const listener = callback as (...args: unknown[]) => void
+    this.listeners.get(event)?.add(listener)
+    this.socket?.on(event, listener)
     
     return () => {
-      this.listeners.get(event)?.delete(callback)
-      this.socket?.off(event, callback)
+      this.listeners.get(event)?.delete(listener)
+      this.socket?.off(event, listener)
     }
   }
 

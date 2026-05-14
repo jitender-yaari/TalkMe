@@ -6,7 +6,10 @@ import { useAuthStore } from '@/store/auth-store'
 import { useRoomStore } from '@/store/room-store'
 import type { RoomMember, RoomMessage, PrivateChatMessage } from '@/types'
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3001'
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  process.env.NEXT_PUBLIC_WS_URL ||
+  'http://localhost:3001'
 
 // Debounce for typing events
 function useDebouncedCallback(fn: () => void, delay: number) {
@@ -75,8 +78,9 @@ export function useRoom() {
       store.removeTypingUser(data.userId)
     })
 
-    socket.on('roomError', (data: { message: string }) => {
-      console.error('[Room] Socket error:', data.message)
+    socket.on('roomError', (data: { message: string; detail?: string }) => {
+      console.error('[Room] Socket error:', data.detail || data.message)
+      store.setConnecting(false)
     })
 
     // ---- Private chat events ----

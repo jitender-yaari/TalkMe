@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useAuthStore } from '@/store/auth-store'
 import { useChatStore } from '@/store/chat-store'
+import { apiFetch } from '@/lib/api'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
@@ -47,7 +48,7 @@ const themeOptions = [
 export default function SettingsPage() {
   const router = useRouter()
   const { theme, setTheme } = useTheme()
-  const { user, isGuest, logout } = useAuthStore()
+  const { user, accessToken, isGuest, logout } = useAuthStore()
   const { soundEnabled, toggleSound } = useChatStore()
   
   const [notifications, setNotifications] = useState(true)
@@ -56,14 +57,23 @@ export default function SettingsPage() {
   const handleLogout = () => {
     logout()
     toast.success('Logged out successfully')
-    router.push('/')
+    router.push('/login')
   }
 
-  const handleDeleteAccount = () => {
-    // Demo - would call API in production
-    logout()
-    toast.success('Account deleted')
-    router.push('/')
+  const handleDeleteAccount = async () => {
+    if (!accessToken) return
+
+    try {
+      await apiFetch('/api/auth/me', {
+        method: 'DELETE',
+        token: accessToken,
+      })
+      logout()
+      toast.success('Account deleted')
+      router.push('/')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to delete account')
+    }
   }
 
   return (

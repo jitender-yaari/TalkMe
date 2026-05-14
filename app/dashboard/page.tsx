@@ -2,32 +2,15 @@
 
 import { motion } from 'framer-motion'
 import { 
-  MessageCircle, 
-  Users, 
-  Clock, 
-  TrendingUp,
   ArrowRight,
-  Zap
+  Shield,
+  Zap,
 } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { useAuthStore } from '@/store/auth-store'
 import { useChatStore } from '@/store/chat-store'
-
-const stats = [
-  { label: 'Total Chats', value: '24', icon: MessageCircle, change: '+12%' },
-  { label: 'Friends Made', value: '8', icon: Users, change: '+3' },
-  { label: 'Time Chatting', value: '4.5h', icon: Clock, change: '+1.2h' },
-  { label: 'Streak Days', value: '7', icon: TrendingUp, change: 'Active' },
-]
-
-const recentChats = [
-  { id: 1, with: 'Stranger', date: 'Today', duration: '15 min', messages: 42 },
-  { id: 2, with: 'Stranger', date: 'Today', duration: '8 min', messages: 23 },
-  { id: 3, with: 'Stranger', date: 'Yesterday', duration: '25 min', messages: 67 },
-  { id: 4, with: 'Stranger', date: 'Yesterday', duration: '12 min', messages: 31 },
-]
 
 export default function DashboardPage() {
   const { user, isGuest } = useAuthStore()
@@ -82,82 +65,32 @@ export default function DashboardPage() {
           </Card>
         </motion.div>
 
-        {/* Stats Grid */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
-        >
-          {stats.map((stat, index) => (
-            <Card key={index} className="glass-card">
-              <CardContent className="p-6">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                    <stat.icon className="w-5 h-5 text-primary" />
-                  </div>
-                  <span className="text-xs font-medium text-success bg-success/10 px-2 py-1 rounded-full">
-                    {stat.change}
-                  </span>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{stat.value}</p>
-                  <p className="text-sm text-muted-foreground">{stat.label}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </motion.div>
-
-        {/* Recent Chats */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
         >
           <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MessageCircle className="w-5 h-5 text-primary" />
-                Recent Chats
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {isGuest ? (
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground mb-4">
-                    Create an account to save your chat history
-                  </p>
-                  <Link href="/signup">
-                    <Button variant="outline">Create Account</Button>
-                  </Link>
+            <CardContent className="p-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                    <Shield className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold">Admin dashboard</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Use the live admin console for real metrics, reports, audit logs, and user moderation.
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {recentChats.map((chat) => (
-                    <div
-                      key={chat.id}
-                      className="flex items-center justify-between p-4 rounded-xl bg-secondary/50 hover:bg-secondary transition-colors"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
-                          <Users className="w-5 h-5 text-primary" />
-                        </div>
-                        <div>
-                          <p className="font-medium">{chat.with}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {chat.date} - {chat.duration}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium">{chat.messages}</p>
-                        <p className="text-sm text-muted-foreground">messages</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                <Link href="/admin">
+                  <Button variant="outline" className="gap-2">
+                    Open Admin
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+              </div>
             </CardContent>
           </Card>
         </motion.div>

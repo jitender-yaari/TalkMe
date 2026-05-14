@@ -126,7 +126,6 @@ export async function adminRoutes(fastify: FastifyInstance) {
         prisma.user.count({ where }),
       ])
 
-      const onlineIds = await onlineUsers['getAll'] ? new Set() : new Set<string>()
       // Get online status from Redis
       const usersWithOnline = await Promise.all(
         users.map(async (u) => ({

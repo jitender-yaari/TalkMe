@@ -9,175 +9,30 @@ import { IdleState } from './idle-state'
 import { SearchingState } from './searching-state'
 import { MatchFoundState } from './match-found-state'
 import { ChatHeader } from './chat-header'
+import { useSocket } from '@/hooks/use-socket'
 import { useChatStore } from '@/store/chat-store'
-import { useAuthStore } from '@/store/auth-store'
-import type { Message } from '@/types'
-
-// Demo mode - simulates the chat experience without backend
-function useDemoChat() {
-  const {
-    chatState,
-    setChatState,
-    messages,
-    addMessage,
-    clearMessages,
-    setOnlineCount,
-    partnerTyping,
-    setPartnerTyping,
-    setCurrentRoomId,
-    setPartnerId,
-  } = useChatStore()
-  const { user } = useAuthStore()
-
-  useEffect(() => {
-    // Set demo online count
-    setOnlineCount(Math.floor(Math.random() * 5000) + 2000)
-    
-    // Randomly update online count
-    const interval = setInterval(() => {
-      setOnlineCount((prev: number) => prev + Math.floor(Math.random() * 21) - 10)
-    }, 5000)
-    
-    return () => clearInterval(interval)
-  }, [setOnlineCount])
-
-  const startSearch = useCallback(() => {
-    setChatState('searching')
-    
-    // Simulate finding a match
-    const searchTime = Math.random() * 2000 + 1000
-    setTimeout(() => {
-      setCurrentRoomId(`room_${Date.now()}`)
-      setPartnerId(`stranger_${Date.now()}`)
-      setChatState('matched')
-      clearMessages()
-      
-      // Add system message
-      addMessage({
-        id: `sys_${Date.now()}`,
-        content: 'You are now connected with a stranger. Say hi!',
-        senderId: 'system',
-        roomId: 'demo',
-        timestamp: new Date(),
-        status: 'delivered',
-        type: 'system',
-      })
-      
-      // Transition to chatting
-      setTimeout(() => setChatState('chatting'), 500)
-    }, searchTime)
-  }, [setChatState, setCurrentRoomId, setPartnerId, clearMessages, addMessage])
-
-  const cancelSearch = useCallback(() => {
-    setChatState('idle')
-  }, [setChatState])
-
-  const sendMessage = useCallback((content: string) => {
-    if (!user) return
-
-    const message: Message = {
-      id: `msg_${Date.now()}`,
-      content,
-      senderId: user.id,
-      roomId: 'demo',
-      timestamp: new Date(),
-      status: 'sent',
-      type: 'text',
-    }
-    addMessage(message)
-
-    // Simulate stranger response
-    if (Math.random() > 0.3) {
-      setPartnerTyping(true)
-      
-      const responses = [
-        'Hey! How are you doing?',
-        'Nice to meet you! Where are you from?',
-        "That's interesting! Tell me more",
-        'Haha, that\'s funny!',
-        'I totally agree with you',
-        'What do you like to do for fun?',
-        'Cool! I love that too',
-        'Really? That\'s awesome!',
-        'I was just thinking about that!',
-        'No way! What a coincidence',
-      ]
-      
-      const delay = Math.random() * 2000 + 1500
-      setTimeout(() => {
-        setPartnerTyping(false)
-        addMessage({
-          id: `msg_${Date.now()}_stranger`,
-          content: responses[Math.floor(Math.random() * responses.length)],
-          senderId: 'stranger',
-          roomId: 'demo',
-          timestamp: new Date(),
-          status: 'delivered',
-          type: 'text',
-        })
-      }, delay)
-    }
-  }, [user, addMessage, setPartnerTyping])
-
-  const nextMatch = useCallback(() => {
-    clearMessages()
-    setChatState('searching')
-    
-    // Simulate finding a new match
-    const searchTime = Math.random() * 2000 + 500
-    setTimeout(() => {
-      setCurrentRoomId(`room_${Date.now()}`)
-      setPartnerId(`stranger_${Date.now()}`)
-      setChatState('matched')
-      
-      addMessage({
-        id: `sys_${Date.now()}`,
-        content: 'You are now connected with a stranger. Say hi!',
-        senderId: 'system',
-        roomId: 'demo',
-        timestamp: new Date(),
-        status: 'delivered',
-        type: 'system',
-      })
-      
-      setTimeout(() => setChatState('chatting'), 500)
-    }, searchTime)
-  }, [clearMessages, setChatState, setCurrentRoomId, setPartnerId, addMessage])
-
-  const stopChat = useCallback(() => {
-    clearMessages()
-    setChatState('idle')
-    setCurrentRoomId(null)
-    setPartnerId(null)
-    setPartnerTyping(false)
-  }, [clearMessages, setChatState, setCurrentRoomId, setPartnerId, setPartnerTyping])
-
-  return {
-    chatState,
-    messages,
-    partnerTyping,
-    startSearch,
-    cancelSearch,
-    sendMessage,
-    nextMatch,
-    stopChat,
-  }
-}
 
 export function ChatContainer() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const { chatState, messages, partnerTyping } = useChatStore()
   const {
-    chatState,
-    messages,
-    partnerTyping,
-    startSearch,
-    cancelSearch,
+    connect,
+    disconnect,
+    joinQueue,
+    leaveQueue,
     sendMessage,
     nextMatch,
     stopChat,
-  } = useDemoChat()
+    startTyping,
+    stopTyping,
+  } = useSocket()
   
   const [reportDialogOpen, setReportDialogOpen] = useState(false)
+
+  useEffect(() => {
+    connect()
+    return () => disconnect()
+  }, [connect, disconnect])
 
   // Auto-scroll to bottom
   const scrollToBottom = useCallback(() => {
@@ -204,11 +59,11 @@ export function ChatContainer() {
       <main className="flex-1 flex flex-col overflow-hidden">
         <AnimatePresence mode="wait">
           {chatState === 'idle' && (
-            <IdleState key="idle" onStart={startSearch} />
+            <IdleState key="idle" onStart={joinQueue} />
           )}
 
           {chatState === 'searching' && (
-            <SearchingState key="searching" onCancel={cancelSearch} />
+            <SearchingState key="searching" onCancel={leaveQueue} />
           )}
 
           {chatState === 'matched' && (
@@ -231,6 +86,8 @@ export function ChatContainer() {
               {/* Input */}
               <ChatInput
                 onSend={sendMessage}
+                onTypingStart={startTyping}
+                onTypingStop={stopTyping}
                 disabled={chatState === 'disconnected'}
                 placeholder={
                   chatState === 'disconnected'

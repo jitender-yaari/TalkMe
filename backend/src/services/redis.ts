@@ -8,7 +8,6 @@ export function getRedis(): Redis {
   if (!redis) {
     redis = new Redis(config.REDIS_URL, {
       maxRetriesPerRequest: 3,
-      retryDelayOnFailover: 100,
       enableReadyCheck: true,
       lazyConnect: true,
     })
@@ -105,6 +104,11 @@ export const onlineUsers = {
   async count(): Promise<number> {
     const redis = getRedis()
     return redis.hlen('online:users')
+  },
+
+  async getAll(): Promise<Record<string, string>> {
+    const redis = getRedis()
+    return redis.hgetall('online:users')
   },
 }
 

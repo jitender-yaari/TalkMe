@@ -383,6 +383,24 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
   })
 
+  // ─── Delete current user ─────────────────────────────────────────────────
+  fastify.delete('/me', {
+    preHandler: [fastify.authenticate],
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const userId = (request.user as { userId: string }).userId
+
+      await prisma.refreshToken.deleteMany({ where: { userId } })
+      await prisma.user.delete({ where: { id: userId } })
+
+      reply.clearCookie('refreshToken', { path: '/' })
+      return reply.send({ success: true })
+    } catch (error) {
+      console.error('Delete user error:', error)
+      return reply.status(500).send({ error: 'Internal server error' })
+    }
+  })
+
   // ─── Guest login ─────────────────────────────────────────────────────────
   fastify.post('/guest', async (request: FastifyRequest, reply: FastifyReply) => {
     try {

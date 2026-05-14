@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { User, Mail, Calendar, MessageCircle, Users, Clock, Settings, Save } from 'lucide-react'
+import { User, Mail, Calendar, Settings, Save } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,12 +13,6 @@ export default function ProfilePage() {
   const { user, isGuest, updatePhotos } = useAuthStore()
   const [photos, setPhotos] = useState<string[]>(user?.photos ?? [])
   const [saved, setSaved] = useState(false)
-
-  const stats = [
-    { label: 'Total Chats', value: '24', icon: MessageCircle },
-    { label: 'Friends Made', value: '8', icon: Users },
-    { label: 'Time Online', value: '12h', icon: Clock },
-  ]
 
   const handleSavePhotos = () => {
     updatePhotos(photos)
@@ -41,7 +35,7 @@ export default function ProfilePage() {
           className="mb-8"
         >
           <Card className="glass-card overflow-hidden">
-            <div className="h-32 bg-gradient-to-r from-primary/20 via-accent/20 to-primary/20" />
+            <div className="h-32 bg-linear-to-r from-primary/20 via-accent/20 to-primary/20" />
             <CardContent className="relative pt-0">
               <div className="flex flex-col sm:flex-row items-center gap-4 -mt-16 sm:-mt-12">
                 {/* Avatar — uses first photo if available */}
@@ -62,7 +56,7 @@ export default function ProfilePage() {
                   <p className="text-muted-foreground">
                     {isGuest ? 'Guest Account' : user?.email}
                   </p>
-                  {user?.role && user.role !== 'user' && (
+                  {user?.role && user.role !== 'ROLE_USER' && (
                     <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-primary/15 text-primary">
                       {user.role}
                     </span>
@@ -77,26 +71,6 @@ export default function ProfilePage() {
               </div>
             </CardContent>
           </Card>
-        </motion.div>
-
-        {/* Stats */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-3 gap-4 mb-8"
-        >
-          {stats.map((stat, index) => (
-            <Card key={index} className="glass-card">
-              <CardContent className="p-6 text-center">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
-                  <stat.icon className="w-5 h-5 text-primary" />
-                </div>
-                <p className="text-2xl font-bold">{stat.value}</p>
-                <p className="text-sm text-muted-foreground">{stat.label}</p>
-              </CardContent>
-            </Card>
-          ))}
         </motion.div>
 
         {/* Photos section — hidden for guests */}

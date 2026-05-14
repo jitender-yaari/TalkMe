@@ -15,7 +15,6 @@ import type { RoomMember } from '@/types'
 const genderColors: Record<string, string> = {
   male: 'bg-blue-500/15 text-blue-400 border-blue-500/20',
   female: 'bg-pink-500/15 text-pink-400 border-pink-500/20',
-  other: 'bg-purple-500/15 text-purple-400 border-purple-500/20',
 }
 
 // ---- Single user item (memoized) ----

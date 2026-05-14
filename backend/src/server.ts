@@ -5,8 +5,9 @@ import rateLimit from '@fastify/rate-limit'
 import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
 import { Server } from 'socket.io'
-import { createServer } from 'http'
+// import { createServer } from 'http'
 import { randomBytes } from 'node:crypto'
+import type { FastifyError } from 'fastify'
 import { config } from './config/index.js'
 import { authRoutes } from './modules/auth/auth.routes.js'
 import { messagingRoutes } from './modules/messaging/messaging.routes.js'
@@ -43,7 +44,8 @@ async function buildServer() {
   })
 
   // Create HTTP server
-  const httpServer = createServer(fastify.server)
+  // const httpServer = createServer(fastify.server)
+  const httpServer = fastify.server
 
   // Register plugins
   await fastify.register(cors, {
@@ -145,7 +147,7 @@ async function buildServer() {
   setupRoomSocket(io)
 
   // Error handler
-  fastify.setErrorHandler((error, request, reply) => {
+  fastify.setErrorHandler((error: FastifyError, request, reply) => {
     fastify.log.error(error)
     
     if (error.statusCode === 429) {
@@ -169,17 +171,21 @@ async function start() {
     const { fastify, httpServer } = await buildServer()
 
     // Start the HTTP server (which includes both Fastify and Socket.IO)
-    httpServer.listen(config.PORT, config.HOST, () => {
-      console.log(`
-========================================
-  TalkMe Backend Server
-========================================
-  Environment: ${config.NODE_ENV}
-  HTTP Server: http://${config.HOST}:${config.PORT}
-  Socket.IO:   ws://${config.HOST}:${config.PORT}
-  Health:      http://${config.HOST}:${config.PORT}/health
-========================================
-      `)
+//     httpServer.listen(config.PORT, config.HOST, () => {
+//       console.log(`
+// ========================================
+//   TalkMe Backend Server
+// ========================================
+//   Environment: ${config.NODE_ENV}
+//   HTTP Server: http://${config.HOST}:${config.PORT}
+//   Socket.IO:   ws://${config.HOST}:${config.PORT}
+//   Health:      http://${config.HOST}:${config.PORT}/health
+// ========================================
+//       `)
+//     })
+    await fastify.listen({
+      port: config.PORT,
+      host: config.HOST,
     })
 
     // Graceful shutdown

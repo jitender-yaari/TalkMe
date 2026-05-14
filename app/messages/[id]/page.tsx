@@ -112,6 +112,7 @@ export default function ConversationPage() {
     const showDateSeparator = !prevDate || !isSameDay(messageDate, prevDate)
     const showAvatar = !prevMessage || 
       prevMessage.senderId !== message.senderId ||
+      !prevDate ||
       !isSameDay(messageDate, prevDate)
 
     groups.push({ message, showDateSeparator, showAvatar, date: messageDate })

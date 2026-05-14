@@ -24,7 +24,7 @@ async function getCsrfToken(): Promise<string> {
     }
 
     const data = await response.json()
-    cachedCsrfToken = data.csrfToken
+    cachedCsrfToken = String(data.csrfToken)
     return cachedCsrfToken
   } catch (error) {
     console.error('[API] CSRF token fetch failed:', error)
@@ -85,7 +85,14 @@ export async function apiFetch<T = unknown>(
     let message = res.statusText
     try {
       const body = await res.json()
-      message = body.error || body.message || message
+      if (Array.isArray(body.error)) {
+        message = body.error
+          .map((item: { message?: string }) => item.message)
+          .filter(Boolean)
+          .join(', ') || message
+      } else {
+        message = body.error || body.message || message
+      }
     } catch {
       // ignore parse error
     }
@@ -99,7 +106,7 @@ export async function apiFetch<T = unknown>(
 
 export function makeAuthFetcher(token: string | null) {
   return (url: string) =>
-    apiFetch(url, { token })
+    apiFetch<any>(url, { token })
 }
 
 // ─── Admin API helpers ────────────────────────────────────────────────────

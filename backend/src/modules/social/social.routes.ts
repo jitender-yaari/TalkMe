@@ -20,15 +20,34 @@ const searchSchema = z.object({
 const discoverSchema = z.object({
   limit: z.coerce.number().min(1).max(50).default(20),
   cursor: z.string().optional(),
-  gender: z.string().optional(),
+  gender: z.enum(['male', 'female']).optional(),
+  ageMin: z.coerce.number().int().min(13).max(120).optional(),
+  ageMax: z.coerce.number().int().min(13).max(120).optional(),
   region: z.string().optional(),
+  interest: z.string().trim().max(30).optional(),
+  language: z.string().trim().max(30).optional(),
   onlineOnly: z.string().optional(),
+  recentlyActive: z.string().optional(),
+})
+
+const userListSchema = z.object({
+  limit: z.coerce.number().min(1).max(100).default(20),
+  cursor: z.string().optional(),
+  q: z.string().trim().max(100).optional(),
+  gender: z.enum(['male', 'female']).optional(),
+  ageMin: z.coerce.number().int().min(13).max(120).optional(),
+  ageMax: z.coerce.number().int().min(13).max(120).optional(),
+  region: z.string().optional(),
+  interest: z.string().trim().max(30).optional(),
+  language: z.string().trim().max(30).optional(),
+  onlineOnly: z.string().optional(),
+  recentlyActive: z.string().optional(),
 })
 
 const profileUpdateSchema = z.object({
   bio: z.string().max(500).optional(),
   age: z.number().int().min(13).max(120).optional(),
-  gender: z.string().optional(),
+  gender: z.enum(['male', 'female']).optional(),
   region: z.string().optional(),
   country: z.string().optional(),
   interests: z.array(z.string().max(30)).max(20).optional(),
@@ -78,6 +97,36 @@ async function getFriendshipStatus(userId: string, targetId: string) {
   return 'none'
 }
 
+function getOppositeGender(gender?: string | null): 'male' | 'female' | null {
+  if (gender === 'male') return 'female'
+  if (gender === 'female') return 'male'
+  return null
+}
+
+function buildProfileFilter(filters: {
+  gender?: 'male' | 'female'
+  ageMin?: number
+  ageMax?: number
+  region?: string
+  interest?: string
+  language?: string
+}) {
+  const profile: Record<string, unknown> = {}
+
+  if (filters.gender) profile.gender = filters.gender
+  if (filters.region) profile.region = filters.region
+  if (filters.ageMin || filters.ageMax) {
+    profile.age = {
+      ...(filters.ageMin ? { gte: filters.ageMin } : {}),
+      ...(filters.ageMax ? { lte: filters.ageMax } : {}),
+    }
+  }
+  if (filters.interest) profile.interests = { has: filters.interest }
+  if (filters.language) profile.languages = { has: filters.language }
+
+  return Object.keys(profile).length > 0 ? { is: profile } : undefined
+}
+
 export async function socialRoutes(fastify: FastifyInstance) {
   // All routes require authentication
   fastify.addHook('preHandler', fastify.authenticate)
@@ -86,13 +135,127 @@ export async function socialRoutes(fastify: FastifyInstance) {
   // USER DISCOVERY & SEARCH
   // ==========================================
 
+  // Fetch users list
+  fastify.get('/users', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const userId = (request.user as { userId: string }).userId
+      const {
+        limit,
+        cursor,
+        q,
+        gender,
+        ageMin,
+        ageMax,
+        region,
+        interest,
+        language,
+        onlineOnly,
+        recentlyActive,
+      } = userListSchema.parse(request.query)
+
+      const onlineIds = await getOnlineUserIds()
+      const profileFilter = buildProfileFilter({ gender, ageMin, ageMax, region, interest, language })
+      const lastSeenFilter = recentlyActive === 'true'
+        ? { gte: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7) }
+        : undefined
+
+      const [blockedRelations, friendships] = await Promise.all([
+        prisma.blockedUser.findMany({
+          where: {
+            OR: [{ blockerId: userId }, { blockedUserId: userId }],
+          },
+          select: { blockerId: true, blockedUserId: true },
+        }),
+        prisma.friendship.findMany({
+          where: { OR: [{ user1Id: userId }, { user2Id: userId }] },
+          select: { user1Id: true, user2Id: true },
+        }),
+      ])
+
+      const blockedIds = new Set(
+        blockedRelations.flatMap((b) => [b.blockerId, b.blockedUserId]).filter((id) => id !== userId)
+      )
+      const friendIds = new Set(
+        friendships.map((f) => (f.user1Id === userId ? f.user2Id : f.user1Id))
+      )
+
+      const users = await prisma.user.findMany({
+        where: {
+          id: blockedIds.size > 0 ? { not: userId, notIn: [...blockedIds] } : { not: userId },
+          isGuest: false,
+          isBanned: false,
+          ...(lastSeenFilter ? { lastSeen: lastSeenFilter } : {}),
+          ...(profileFilter ? { profile: profileFilter } : {}),
+          ...(q
+            ? {
+                OR: [
+                  { username: { contains: q, mode: 'insensitive' } },
+                  { profile: { nickname: { contains: q, mode: 'insensitive' } } },
+                ],
+              }
+            : {}),
+        },
+        include: { profile: true },
+        orderBy: { lastSeen: 'desc' },
+        take: limit + 1,
+        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      })
+
+      const hasMore = users.length > limit
+      const items = hasMore ? users.slice(0, -1) : users
+      const filtered = onlineOnly === 'true' ? items.filter((u) => onlineIds.has(u.id)) : items
+
+      const withStatus = await Promise.all(
+        filtered.map(async (u) => ({
+          id: u.id,
+          username: u.username,
+          avatar: u.avatar,
+          lastSeen: u.lastSeen,
+          isOnline: onlineIds.has(u.id),
+          profile: u.profile,
+          friendshipStatus: await getFriendshipStatus(userId, u.id),
+          isFriend: friendIds.has(u.id),
+        }))
+      )
+
+      return reply.send({
+        users: withStatus,
+        nextCursor: hasMore && onlineOnly !== 'true' ? items[items.length - 1]?.id : null,
+      })
+    } catch (error) {
+      if (error instanceof z.ZodError) return reply.status(400).send({ error: error.errors })
+      console.error('Fetch users list error:', error)
+      return reply.status(500).send({ error: 'Internal server error' })
+    }
+  })
+
   // Discover users (main home page feed)
   fastify.get('/users/discover', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const userId = (request.user as { userId: string }).userId
-      const { limit, cursor, gender, region, onlineOnly } = discoverSchema.parse(request.query)
+      const {
+        limit,
+        cursor,
+        gender,
+        ageMin,
+        ageMax,
+        region,
+        interest,
+        language,
+        onlineOnly,
+        recentlyActive,
+      } = discoverSchema.parse(request.query)
 
       const onlineIds = await getOnlineUserIds()
+      const profileFilter = buildProfileFilter({ gender, ageMin, ageMax, region, interest, language })
+      const lastSeenFilter = recentlyActive === 'true'
+        ? { gte: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7) }
+        : undefined
+      const currentUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { profile: { select: { gender: true } } },
+      })
+      const preferredGender = gender ? null : getOppositeGender(currentUser?.profile?.gender)
 
       // Get blocked users (both directions)
       const blockedRelations = await prisma.blockedUser.findMany({
@@ -118,11 +281,10 @@ export async function socialRoutes(fastify: FastifyInstance) {
         id: { not: userId },
         isGuest: false,
         isBanned: false,
+        ...(lastSeenFilter ? { lastSeen: lastSeenFilter } : {}),
+        ...(profileFilter ? { profile: profileFilter } : {}),
         ...(blockedIds.size > 0 && { id: { notIn: [...blockedIds], not: userId } }),
       }
-
-      if (gender) whereClause.profile = { ...whereClause.profile, gender }
-      if (region) whereClause.profile = { ...whereClause.profile, region }
 
       const users = await prisma.user.findMany({
         where: whereClause,
@@ -142,11 +304,15 @@ export async function socialRoutes(fastify: FastifyInstance) {
         ? items.filter((u) => onlineIds.has(u.id))
         : items
 
-      // Sort: online first, then friends, then by lastSeen
+      // Sort: online first, then opposite-gender recommendations, then friends, then recent activity
       const sorted = filtered.sort((a, b) => {
         const aOnline = onlineIds.has(a.id) ? 1 : 0
         const bOnline = onlineIds.has(b.id) ? 1 : 0
         if (aOnline !== bOnline) return bOnline - aOnline
+
+        const aPreferred = preferredGender && a.profile?.gender === preferredGender ? 1 : 0
+        const bPreferred = preferredGender && b.profile?.gender === preferredGender ? 1 : 0
+        if (aPreferred !== bPreferred) return bPreferred - aPreferred
 
         const aFriend = friendIds.has(a.id) ? 1 : 0
         const bFriend = friendIds.has(b.id) ? 1 : 0

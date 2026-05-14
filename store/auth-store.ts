@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { apiFetch } from '@/lib/api'
 import type { User, UserRole } from '@/types'
 import { clearAllGuestStorage } from '@/lib/guest-storage'
+import { stringify } from 'node:querystring'
 
 interface AuthStore {
   user: User | null
@@ -23,14 +25,14 @@ interface AuthStore {
 
 export const useAuthStore = create<AuthStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       accessToken: null,
       isAuthenticated: false,
       isGuest: false,
 
       hasRole: (...roles) => {
-        const state = useAuthStore.getState()
+        const state = get()
         if (!state.user || state.isGuest) return false
         return roles.includes(state.user.role)
       },
@@ -51,14 +53,10 @@ export const useAuthStore = create<AuthStore>()(
 
       loginAsGuest: async () => {
         try {
-          const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
-          const res = await fetch(`${API_BASE}/api/auth/guest`, {
+          const data = await apiFetch<{ user: User; accessToken: string }>('/api/auth/guest', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
+            body: JSON.stringify({}),
           })
-          if (!res.ok) throw new Error('Guest login failed')
-          const data = await res.json()
           set({
             user: {
               ...data.user,
@@ -71,6 +69,7 @@ export const useAuthStore = create<AuthStore>()(
           })
         } catch (err) {
           console.error('[AuthStore] Guest login error:', err)
+          throw err
         }
       },
       

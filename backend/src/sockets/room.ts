@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid'
 import { roomPresence, onlineUsers, type RoomMemberMeta } from '../services/redis.js'
 import { socketJwtMiddleware, assertNotBanned } from '../middleware/socket-auth.js'
 import { sanitizeMessage } from '../utils/sanitize.js'
+import { config } from '../config/index.js'
 
 const prisma = new PrismaClient()
 
@@ -138,7 +139,10 @@ export function setupRoomSocket(io: Server) {
         })
       } catch (err) {
         console.error('[Room] joinRoom error:', err)
-        socket.emit('roomError', { message: 'Failed to join room' })
+        socket.emit('roomError', {
+          message: 'Failed to join room',
+          detail: config.NODE_ENV === 'development' && err instanceof Error ? err.message : undefined,
+        })
       }
     })
 

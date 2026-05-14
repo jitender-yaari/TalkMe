@@ -88,7 +88,7 @@ model UserProfile {
   
   bio        String?
   age        Int?
-  gender     String?  // male, female, other, prefer_not_to_say
+  gender     String?  // male, female
   region     String?
   country    String?
   interests  String[] // array of interest tags

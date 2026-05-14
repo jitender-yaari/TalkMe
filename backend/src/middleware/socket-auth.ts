@@ -22,7 +22,7 @@ export function decodeSocketToken(socket: Socket): SocketJwtPayload | null {
   if (!token) return null
 
   try {
-    const payload = jwt.verify(token, config.JWT_SECRET) as SocketJwtPayload
+    const payload = jwt.verify(token, config.JWT_SECRET) as unknown as SocketJwtPayload
     return payload
   } catch {
     return null
@@ -47,7 +47,7 @@ export function socketJwtMiddleware(socket: Socket, next: (err?: Error) => void)
   }
 
   try {
-    const payload = jwt.verify(token, config.JWT_SECRET) as SocketJwtPayload
+    const payload = jwt.verify(token, config.JWT_SECRET) as unknown as SocketJwtPayload
     socket.data.auth = payload
     next()
   } catch {
@@ -67,7 +67,7 @@ export function requireSocketAuth(socket: Socket, next: (err?: Error) => void) {
   }
 
   try {
-    const payload = jwt.verify(token, config.JWT_SECRET) as SocketJwtPayload
+    const payload = jwt.verify(token, config.JWT_SECRET) as unknown as SocketJwtPayload
     socket.data.auth = payload
     next()
   } catch {
